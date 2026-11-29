@@ -1,0 +1,31 @@
+name: Generate OSYM Questions (Free Tier)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Her gün 03:00 UTC (06:00 Türkiye saati) otomatik çalışır
+    - cron: '0 3 * * *'
+
+jobs:
+  seed-questions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Free-Tier OSYM question generator
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/seed-newgen-questions.mjs --batch=true --from-test=1 --to-test=40 --count=10 --delay=4500
