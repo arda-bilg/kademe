@@ -6,10 +6,14 @@ on:
     # Her gün 03:00 UTC (06:00 Türkiye saati) otomatik çalışır
     - cron: '0 3 * * *'
 
+concurrency:
+  group: seed-questions
+  cancel-in-progress: false
+
 jobs:
   seed-questions:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 360
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
