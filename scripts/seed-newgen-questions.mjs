@@ -513,6 +513,27 @@ async function upsertRows(rows) {
   return rows.length;
 }
 
+async function loadExistingCountsMap() {
+  const counts = new Map();
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('questions')
+      .select('track, topic_id, test_number')
+      .range(from, from + pageSize - 1);
+    if (error) {
+      throw new Error(`Mevcut soru sayıları okunamadı: ${error.message}`);
+    }
+    if (!data || data.length === 0) break;
+    for (const r of data) {
+      const key = `${r.track}|${r.topic_id}|${r.test_number}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    if (data.length < pageSize) break;
+  }
+  return counts;
+}
+
 async function runBatch(args) {
   const fromTest = Number(args['from-test'] || args.test || 1);
   const toTest = Number(args['to-test'] || args.test || 1);
@@ -531,20 +552,18 @@ async function runBatch(args) {
     if (jobs.length >= maxJobs) break;
   }
 
+  console.log('Mevcut soru dağılımı Supabase üzerinden tek seferde okunuyor...');
+  const existingCounts = await loadExistingCountsMap();
+  console.log(`Toplam ${existingCounts.size} farklı konu-test kaydı önbelleğe alındı.`);
+
   let totalAdded = 0;
   let consecutive429 = 0;
 
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
-    const { count: existingCount, error: countErr } = await supabase
-      .from('questions')
-      .select('id', { count: 'exact', head: true })
-      .eq('track', job.track)
-      .eq('topic_id', job.topicId)
-      .eq('test_number', job.testNum);
+    const existingCount = existingCounts.get(`${job.track}|${job.topicId}|${job.testNum}`) || 0;
 
-    if (!countErr && (existingCount ?? 0) >= perTopicCount) {
-      console.log(`[${i + 1}/${jobs.length}] ${job.track}/${job.topicId} Test ${job.testNum}: zaten ${existingCount} soru var, atlanıyor.`);
+    if (existingCount >= perTopicCount) {
       continue;
     }
 
